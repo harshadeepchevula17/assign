@@ -1,43 +1,85 @@
 # ParikshaHub
 
-ParikshaHub is an event-driven examination platform built as independently running TypeScript services.
+ParikshaHub is a TypeScript microservice prototype for the examination lifecycle. Application, Payment and Allocation now have Prisma-backed persistence code, independent PostgreSQL schemas, transactional outboxes and RabbitMQ event consumers. Database and broker runtime behavior remains unverified here because Docker/PostgreSQL/RabbitMQ are not available in the environment.
 
-## Quick start
+## One-command Docker startup
 
-```bash
-cp .env.example .env
+Prerequisite: Docker Engine/Desktop with Compose v2.
+
+```powershell
+Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Docker is required for the complete platform. The gateway is available at `http://localhost:4000`.
+Intended URLs: candidate/admin/evaluator/department frontend `http://localhost:5173`, gateway `http://localhost:4000`, RabbitMQ management UI `http://localhost:15672`, MinIO console `http://localhost:9001`. Service containers run migrations before the three database-backed services start. Compose startup has not been executed in this environment.
 
-## Current implementation status
+Stop with `Ctrl+C`. Persistent data uses Compose volumes. Restart a service independently with `docker compose restart payment`. Scale consumer-bearing services with `docker compose up --scale allocation=2 allocation`; validate actual scaling once Docker is available.
 
-The foundation and minimum core lifecycle services are being implemented. The codebase distinguishes implemented, tested, partial and unimplemented work in `docs/solution.md`.
+## Environment
 
-## Demo credentials
+Copy `.env.example` to `.env`. Defaults are local development values, not deployment secrets. Replace all credentials before deployment. For connection-string credentials, percent-encode reserved URL characters.
 
-Demo candidate: `candidate-<run-id>@example.com` / `Password123` (created through `/api/application/register`).
-Demo administrator/evaluator/department accounts require seed configuration and are documented as pending until seed migrations are completed.
+## Local development without Compose
 
-## Test commands
+You need Node.js 20+, PostgreSQL, and RabbitMQ running locally. From PowerShell:
 
-```bash
-npm run build
-npm test
-npm run test:scenarios
-npm run test:mandatory
+```powershell
+npm ci
+npm run db:generate
+$env:DATABASE_URL = "postgresql://pariksha:pariksha@localhost:5432/parikshahub"
+npm run db:migrate
 ```
 
-The scenario runner requires the core services and gateway to be running.
+In separate terminals, start the services. Set each Prisma service's schema-scoped database URL and the broker URL in that terminal:
 
-| Scenario | Status |
-| --- | --- |
-| 1 Payment duplicate callback | Implemented and exercised locally |
-| 2 Deterministic allocation | Implemented and exercised locally |
-| 4 Admit-card worker recovery | Implemented as a resumable checkpoint worker |
-| 7 Resumable duplicate scan upload | Implemented and exercised locally |
-| 10 Versioned key re-scoring/drop | Implemented and exercised locally |
-| 3, 5, 9, 11-18 | Not implemented or partial |
+```powershell
+$env:DATABASE_URL = "postgresql://pariksha:pariksha@localhost:5432/parikshahub?schema=application"
+$env:RABBITMQ_URL = "amqp://pariksha:pariksha@localhost:5672"
+npm run dev:application
+```
 
-See `docs/assessment-audit.md` for exact test implementation, actual output, infrastructure verification and remaining blockers.
+```powershell
+$env:DATABASE_URL = "postgresql://pariksha:pariksha@localhost:5432/parikshahub?schema=payment"
+$env:RABBITMQ_URL = "amqp://pariksha:pariksha@localhost:5672"
+npm run dev:payment
+```
+
+```powershell
+$env:DATABASE_URL = "postgresql://pariksha:pariksha@localhost:5432/parikshahub?schema=allocation"
+$env:RABBITMQ_URL = "amqp://pariksha:pariksha@localhost:5672"
+npm run dev:allocation
+```
+
+Start the gateway and frontend in additional terminals:
+
+```powershell
+npm run dev:gateway
+npm run dev:frontend
+```
+
+Other APIs can be launched with `npm --workspace @parikshahub/<service> run dev`.
+
+## Build and tests
+
+```powershell
+npm run build
+npm test
+npm run test:mandatory
+npm run test:integration
+```
+
+`npm run test:mandatory` requires all required APIs running against PostgreSQL. `npm run test:integration` requires `PAYMENT_DATABASE_URL`, `APPLICATION_DATABASE_URL` and `RABBITMQ_URL`, with migrations already applied. Infrastructure-dependent tests are reported as skipped if their connection variables are absent; skipped is not a pass.
+
+## Demo credentials and submission links
+
+Candidates can register through the candidate portal. No admin, evaluator or department demo accounts are seeded yet. No public deployment URL or walkthrough video exists yet; these are not fabricated.
+
+## Documentation
+
+- [Architecture and event flow](docs/architecture.md)
+- [Database and migrations](docs/database.md)
+- [Derived requirements and decisions](docs/solution.md)
+- [OpenAPI](docs/openapi.yaml)
+- [Event catalogue](docs/events.md)
+- [Operations](docs/operations.md)
+- [Assessment readiness audit](docs/assessment-audit.md)

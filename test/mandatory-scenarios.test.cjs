@@ -16,7 +16,7 @@ async function request(path, method = "GET", body) {
   return { status: response.status, data };
 }
 
-test("Scenario 1: timeout recovery and duplicate/late success callbacks", async () => {
+test("Scenario 1: payment retry, failure recovery and duplicate callbacks", async () => {
   const candidate = await request("/api/application/register", "POST", {
     email: `payment-${Date.now()}-${Math.random()}@example.com`,
     password: "Password123",
@@ -45,12 +45,25 @@ test("Scenario 1: timeout recovery and duplicate/late success callbacks", async 
   assert.equal(repeated.data.id, first.data.id);
   assert.equal(repeated.data.duplicate, true);
 
-  const callbackId = "11111111-1111-4111-8111-111111111111";
+  const conflict = await request("/api/payment/payments", "POST", {
+    applicationId: crypto.randomUUID(),
+    idempotencyKey: `idem-${candidate.data.id}`
+  });
+  assert.equal(conflict.status, 409);
+  assert.equal(conflict.data.error, "IDEMPOTENCY_KEY_CONFLICT");
+
+  const failedCallback = await request(`/api/payment/payments/${first.data.id}/callback`, "POST", {
+    callbackId: crypto.randomUUID(), status: "FAILED"
+  });
+  assert.equal(failedCallback.status, 200);
+  assert.equal(failedCallback.data.status, "FAILED");
+
+  const successCallbackId = crypto.randomUUID();
   const callbackOne = await request(`/api/payment/payments/${first.data.id}/callback`, "POST", {
-    callbackId, status: "COMPLETED"
+    callbackId: successCallbackId, status: "COMPLETED"
   });
   const callbackTwo = await request(`/api/payment/payments/${first.data.id}/callback`, "POST", {
-    callbackId, status: "COMPLETED"
+    callbackId: successCallbackId, status: "COMPLETED"
   });
   assert.equal(callbackOne.status, 200);
   assert.equal(callbackTwo.status, 200);
@@ -58,7 +71,7 @@ test("Scenario 1: timeout recovery and duplicate/late success callbacks", async 
   assert.equal(callbackTwo.data.duplicate, true);
 
   const late = await request(`/api/payment/payments/${first.data.id}/callback`, "POST", {
-    callbackId, status: "COMPLETED"
+    callbackId: successCallbackId, status: "COMPLETED"
   });
   assert.equal(late.data.duplicate, true);
   assert.equal(late.data.status, "COMPLETED");
@@ -73,6 +86,13 @@ test("Scenario 2: deterministic, capacity-safe allocation", async () => {
     preferences: ["North", "South", "Central"],
     accessibility: { groundFloor: true, scribe: false }
   };
+  const noCapacity = await request("/api/allocation/allocation/allocate", "POST", {
+    ...input,
+    preferences: ["Unknown North", "Unknown South", "Unknown Central"]
+  });
+  assert.equal(noCapacity.status, 409);
+  assert.equal(noCapacity.data.error, "NO_CAPACITY_FOR_PREFERENCES");
+
   const first = await request("/api/allocation/allocation/allocate", "POST", input);
   const second = await request("/api/allocation/allocation/allocate", "POST", input);
   assert.equal(first.status, 201);
@@ -83,6 +103,9 @@ test("Scenario 2: deterministic, capacity-safe allocation", async () => {
 
 test("Scenario 4: admit-card crash checkpoint and resume without duplicates", async () => {
   const candidateIds = Array.from({ length: 100 }, (_, index) => `candidate-${index}`);
+  const invalidBulk = await request("/api/admit-card/admit-cards/bulk", "POST", { candidateIds: [] });
+  assert.equal(invalidBulk.status, 400);
+
   const bulk = await request("/api/admit-card/admit-cards/bulk", "POST", { candidateIds });
   assert.equal(bulk.status, 200);
   assert.equal(bulk.data.status, "GENERATING");
@@ -99,13 +122,16 @@ test("Scenario 4: admit-card crash checkpoint and resume without duplicates", as
   assert.equal(resume.data.checkpoint, 100);
 
   const first = await request("/api/admit-card/admit-cards/candidate-0");
+  const repeatedResume = await request("/api/admit-card/admit-cards/bulk/resume", "POST");
   const repeatedVerify = await request("/api/admit-card/admit-cards/candidate-0/verify");
   assert.equal(first.status, 200);
+  assert.equal(first.data.version, 1);
+  assert.equal(repeatedResume.data.resumed, 0);
   assert.equal(repeatedVerify.data.valid, true);
 });
 
 test("Scenario 7: resumable duplicate scan chunk upload", async () => {
-  const batchId = `batch-${Date.now()}`;
+  const batchId = `batch-${crypto.randomUUID()}`;
   const chunkZero = await request(`/api/scanning/batches/${batchId}/chunks`, "POST", {
     chunk: 0, bytes: 1024, sha256: "a".repeat(64)
   });
@@ -115,6 +141,12 @@ test("Scenario 7: resumable duplicate scan chunk upload", async () => {
     chunk: 0, bytes: 1024, sha256: "a".repeat(64)
   });
   assert.equal(resumed.data.duplicate, true);
+
+  const incomplete = await request(`/api/scanning/batches/${batchId}/complete`, "POST", {
+    chunkCount: 2, corruptImages: 1
+  });
+  assert.equal(incomplete.status, 409);
+  assert.deepEqual(incomplete.data.missing, [1]);
 
   await request(`/api/scanning/batches/${batchId}/chunks`, "POST", {
     chunk: 1, bytes: 1024, sha256: "b".repeat(64)
@@ -128,6 +160,35 @@ test("Scenario 7: resumable duplicate scan chunk upload", async () => {
 });
 
 test("Scenario 10: revised key, dropped question, re-score and normalization", async () => {
+  const sheetId = `sheet-${crypto.randomUUID()}`;
+  const answers = Array.from({ length: 150 }, () => 1);
+  const invalidScore = await request(`/api/scoring/sheets/${sheetId}/score`, "POST", {
+    answers: answers.slice(1),
+    shiftMean: 40,
+    shiftStdDev: 10,
+    overallMean: 50,
+    overallStdDev: 12
+  });
+  assert.equal(invalidScore.status, 400);
+
+  const baselineKey = await request("/api/scoring/answer-keys", "POST", {
+    changes: [
+      { question: 1, correct: [2] },
+      { question: 150, correct: [1] }
+    ]
+  });
+  assert.equal(baselineKey.status, 200);
+
+  const initial = await request(`/api/scoring/sheets/${sheetId}/score`, "POST", {
+    answers,
+    shiftMean: 40,
+    shiftStdDev: 10,
+    overallMean: 50,
+    overallStdDev: 12
+  });
+  assert.equal(initial.status, 201);
+  assert.equal(initial.data.keyVersion, baselineKey.data.keyVersion);
+
   const published = await request("/api/scoring/answer-keys", "POST", {
     changes: [
       { question: 1, correct: [1, 2] },
@@ -138,9 +199,8 @@ test("Scenario 10: revised key, dropped question, re-score and normalization", a
   });
   assert.equal(published.status, 200);
   assert.equal(typeof published.data.keyVersion, "number");
+  assert.equal(published.data.keyVersion, baselineKey.data.keyVersion + 1);
 
-  const sheetId = `sheet-${Date.now()}`;
-  const answers = Array.from({ length: 150 }, () => 1);
   const score = await request(`/api/scoring/sheets/${sheetId}/score`, "POST", {
     answers,
     shiftMean: 40,
@@ -150,6 +210,7 @@ test("Scenario 10: revised key, dropped question, re-score and normalization", a
   });
   assert.equal(score.status, 201);
   assert.equal(score.data.keyVersion, published.data.keyVersion);
+  assert.notEqual(score.data.raw, initial.data.raw);
   assert.equal(score.data.reason.some(reason => reason.includes("Q150")), true);
 
   const repeated = await request(`/api/scoring/sheets/${sheetId}/score`, "POST", {
