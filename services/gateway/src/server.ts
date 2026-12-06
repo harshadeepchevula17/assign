@@ -25,6 +25,8 @@ const routes: Array<[RegExp, string]> = [
   [/^\/api\/department/, process.env.DEPARTMENT_URL || "http://localhost:4110"]
 ];
 
+app.get("/health", (_req, res) => res.json({ status: "ok", service: "gateway" }));
+
 app.all("*", async (req, res) => {
   const route = routes.find(([pattern]) => pattern.test(req.path));
   if (!route) return res.status(404).json({ error: "NOT_FOUND" });

@@ -4,14 +4,16 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-pariksha}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pariksha}
-      POSTGRES_DB: parikshahub
+      POSTGRES_DB: ${POSTGRES_DB:-parikshahub}
     ports: ["5432:5432"]
-    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres-init.sql:/docker-entrypoint-initdb.d/01-schemas.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pariksha"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
 
   redis:
     image: redis:7-alpine
@@ -19,7 +21,7 @@ services:
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
-      timeout: 5s
+      timeout: 3s
       retries: 10
 
   rabbitmq:
@@ -43,85 +45,153 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-secret}
     ports: ["9000:9000", "9001:9001"]
     volumes: ["minio-data:/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/minio/health/live || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   application:
-    build: ./services/application
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: {SERVICE_WORKSPACE: "@parikshahub/application"}
     environment:
+      SERVICE_WORKSPACE: "@parikshahub/application"
+      RUN_MIGRATIONS: "true"
       PORT: 4101
-      DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/parikshahub?schema=application
-      RABBITMQ_URL: amqp://pariksha:pariksha@rabbitmq:5672
-      REDIS_URL: redis://redis:6379
-      JWT_SECRET: ${JWT_SECRET:-change-this-in-production}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pariksha}:${POSTGRES_PASSWORD:-pariksha}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=application
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-pariksha}:${RABBITMQ_PASSWORD:-pariksha}@rabbitmq:5672
+      JWT_SECRET: ${JWT_SECRET:-replace-this-development-secret}
     ports: ["4101:4101"]
     depends_on:
       postgres: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4101/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   payment:
-    build: ./services/payment
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: {SERVICE_WORKSPACE: "@parikshahub/payment"}
     environment:
+      SERVICE_WORKSPACE: "@parikshahub/payment"
+      RUN_MIGRATIONS: "true"
       PORT: 4102
-      DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/parikshahub?schema=payment
-      RABBITMQ_URL: amqp://pariksha:pariksha@rabbitmq:5672
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pariksha}:${POSTGRES_PASSWORD:-pariksha}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=payment
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-pariksha}:${RABBITMQ_PASSWORD:-pariksha}@rabbitmq:5672
     ports: ["4102:4102"]
     depends_on:
       postgres: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4102/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   allocation:
-    build: ./services/allocation
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: {SERVICE_WORKSPACE: "@parikshahub/allocation"}
     environment:
+      SERVICE_WORKSPACE: "@parikshahub/allocation"
+      RUN_MIGRATIONS: "true"
       PORT: 4103
-      DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/parikshahub?schema=allocation
-      RABBITMQ_URL: amqp://pariksha:pariksha@rabbitmq:5672
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pariksha}:${POSTGRES_PASSWORD:-pariksha}@postgres:5432/${POSTGRES_DB:-parikshahub}?schema=allocation
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-pariksha}:${RABBITMQ_PASSWORD:-pariksha}@rabbitmq:5672
     ports: ["4103:4103"]
     depends_on:
       postgres: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4103/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   admit-card:
-    build: ./services/admit-card
-    environment:
-      PORT: 4104
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE_WORKSPACE: "@parikshahub/admit-card"}}
+    environment: {SERVICE_WORKSPACE: "@parikshahub/admit-card", PORT: 4104}
     ports: ["4104:4104"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4104/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   scanning:
-    build: ./services/scanning
-    environment:
-      PORT: 4105
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE_WORKSPACE: "@parikshahub/scanning"}}
+    environment: {SERVICE_WORKSPACE: "@parikshahub/scanning", PORT: 4105}
     ports: ["4105:4105"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4105/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   scoring:
-    build: ./services/scoring
-    environment:
-      PORT: 4106
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE_WORKSPACE: "@parikshahub/scoring"}}
+    environment: {SERVICE_WORKSPACE: "@parikshahub/scoring", PORT: 4106}
     ports: ["4106:4106"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4106/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   objection:
-    build: ./services/objection
-    environment: {PORT: 4107}
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE_WORKSPACE: "@parikshahub/objection"}}
+    environment: {SERVICE_WORKSPACE: "@parikshahub/objection", PORT: 4107}
     ports: ["4107:4107"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4107/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   result:
-    build: ./services/result
-    environment: {PORT: 4108}
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE_WORKSPACE: "@parikshahub/result"}}
+    environment: {SERVICE_WORKSPACE: "@parikshahub/result", PORT: 4108}
     ports: ["4108:4108"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4108/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   notification:
-    build: ./services/notification
-    environment: {PORT: 4109}
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE_WORKSPACE: "@parikshahub/notification"}}
+    environment: {SERVICE_WORKSPACE: "@parikshahub/notification", PORT: 4109}
     ports: ["4109:4109"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4109/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   department:
-    build: ./services/department
-    environment: {PORT: 4110}
+    build: {context: ., dockerfile: docker/service.Dockerfile, args: {SERVICE_WORKSPACE: "@parikshahub/department"}}
+    environment: {SERVICE_WORKSPACE: "@parikshahub/department", PORT: 4110}
     ports: ["4110:4110"]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4110/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   gateway:
-    build: ./services/gateway
+    build:
+      context: .
+      dockerfile: docker/service.Dockerfile
+      args: {SERVICE_WORKSPACE: "@parikshahub/gateway"}
     environment:
+      SERVICE_WORKSPACE: "@parikshahub/gateway"
       PORT: 4000
       APPLICATION_URL: http://application:4101
       PAYMENT_URL: http://payment:4102
@@ -133,25 +203,31 @@ services:
       RESULT_URL: http://result:4108
       NOTIFICATION_URL: http://notification:4109
       DEPARTMENT_URL: http://department:4110
-      JWT_SECRET: ${JWT_SECRET:-change-this-in-production}
     ports: ["4000:4000"]
     depends_on:
-      - application
-      - payment
-      - allocation
-      - admit-card
-      - scanning
-      - scoring
-      - objection
-      - result
-      - notification
-      - department
+      application: {condition: service_healthy}
+      payment: {condition: service_healthy}
+      allocation: {condition: service_healthy}
+      admit-card: {condition: service_started}
+      scanning: {condition: service_started}
+      scoring: {condition: service_started}
+      objection: {condition: service_started}
+      result: {condition: service_started}
+      notification: {condition: service_started}
+      department: {condition: service_started}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
 
   frontend:
-    build: ./frontend
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
     ports: ["5173:80"]
     depends_on:
-      - gateway
+      gateway: {condition: service_healthy}
 
 volumes:
   postgres-data:
