@@ -1,0 +1,62 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Candidate {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String
+  name          String
+  createdAt     DateTime @default(now())
+  applications  Application[]
+  preferences   DistrictPreference[]
+  accessibility AccessibilityRequirement?
+}
+
+model Application {
+  id          String   @id @default(uuid())
+  candidateId String
+  status      String
+  submittedAt DateTime?
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  outbox      OutboxEvent[]
+}
+
+model DistrictPreference {
+  id          String @id @default(uuid())
+  candidateId String
+  district    String
+  rank        Int
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+  @@unique([candidateId, rank])
+}
+
+model AccessibilityRequirement {
+  id          String  @id @default(uuid())
+  candidateId String  @unique
+  groundFloor Boolean @default(false)
+  scribe      Boolean @default(false)
+  candidate   Candidate @relation(fields: [candidateId], references: [id])
+}
+
+model OutboxEvent {
+  id            String   @id @default(uuid())
+  eventType     String
+  payload       Json
+  correlationId String
+  publishedAt   DateTime?
+  createdAt     DateTime @default(now())
+  applicationId String?
+  application   Application? @relation(fields: [applicationId], references: [id])
+  @@index([publishedAt, createdAt])
+}
+
+model ProcessedEvent {
+  eventId     String   @id
+  processedAt DateTime @default(now())
+}

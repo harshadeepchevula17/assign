@@ -1,0 +1,59 @@
+generator client { provider = "prisma-client-js" }
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Centre {
+  id               String @id @default(uuid())
+  district         String
+  groundFloorSeats Int
+  regularSeats     Int
+  capacities       CentreCapacity[]
+  shifts           ExaminationShift[]
+}
+
+model CentreCapacity {
+  id        String @id @default(uuid())
+  centreId  String
+  shiftId   String
+  capacity  Int
+  used      Int @default(0)
+  centre    Centre @relation(fields: [centreId], references: [id])
+  shift     ExaminationShift @relation(fields: [shiftId], references: [id])
+  @@unique([shiftId])
+  @@index([centreId])
+}
+
+model ExaminationShift {
+  id        String @id @default(uuid())
+  centreId  String
+  name      String
+  capacity  Int
+  centre    Centre @relation(fields: [centreId], references: [id])
+  allocations SeatAllocation[]
+  capacities CentreCapacity[]
+}
+
+model SeatAllocation {
+  applicationId String @id
+  candidateId   String @unique
+  centreId      String
+  shiftId       String
+  shift         ExaminationShift @relation(fields: [shiftId], references: [id])
+  createdAt     DateTime @default(now())
+}
+
+model OutboxEvent {
+  id            String @id @default(uuid())
+  eventType     String
+  payload       Json
+  correlationId String
+  publishedAt   DateTime?
+  createdAt     DateTime @default(now())
+}
+
+model ProcessedEvent {
+  eventId     String @id
+  processedAt DateTime @default(now())
+}

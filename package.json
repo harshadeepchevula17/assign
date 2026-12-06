@@ -1,0 +1,35 @@
+{
+  "name": "parikshahub",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "frontend"
+  ],
+  "scripts": {
+    "build": "npm run -ws --if-present build",
+    "test": "npm run -ws --if-present test",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:scenarios": "node scripts/scenario-runner.cjs",
+    "test:property": "vitest run --config vitest.property.config.ts",
+    "test:load": "k6 run tests/load/result-lookups.js",
+    "dev:gateway": "npm --workspace @parikshahub/gateway run dev",
+    "dev:application": "npm --workspace @parikshahub/application run dev",
+    "dev:payment": "npm --workspace @parikshahub/payment run dev",
+    "dev:allocation": "npm --workspace @parikshahub/allocation run dev",
+    "dev:admit-card": "npm --workspace @parikshahub/admit-card run dev",
+    "dev:scanning": "npm --workspace @parikshahub/scanning run dev",
+    "dev:scoring": "npm --workspace @parikshahub/scoring run dev",
+    "dev:frontend": "npm --workspace @parikshahub/frontend run dev"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "supertest": "^7.0.0"
+  }
+}

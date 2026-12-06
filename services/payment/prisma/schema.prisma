@@ -1,0 +1,50 @@
+generator client { provider = "prisma-client-js" }
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Payment {
+  id            String @id @default(uuid())
+  applicationId String @unique
+  idempotencyKey String @unique
+  amount        Int
+  status        String
+  transactions  PaymentTransaction[]
+  outbox        OutboxEvent[]
+}
+
+model PaymentTransaction {
+  id        String @id @default(uuid())
+  paymentId String
+  callbackId String @unique
+  status    String
+  createdAt DateTime @default(now())
+  payment   Payment @relation(fields: [paymentId], references: [id])
+}
+
+model Refund {
+  id          String @id @default(uuid())
+  objectionId String @unique
+  amount      Int
+  status      String
+  outbox      OutboxEvent[]
+}
+
+model OutboxEvent {
+  id            String @id @default(uuid())
+  eventType     String
+  payload       Json
+  correlationId String
+  publishedAt   DateTime?
+  createdAt     DateTime @default(now())
+  paymentId     String?
+  refundId      String?
+  payment       Payment? @relation(fields: [paymentId], references: [id])
+  refund        Refund? @relation(fields: [refundId], references: [id])
+}
+
+model ProcessedEvent {
+  eventId     String @id
+  processedAt DateTime @default(now())
+}

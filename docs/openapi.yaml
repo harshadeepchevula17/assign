@@ -1,0 +1,64 @@
+openapi: 3.0.3
+info:
+  title: ParikshaHub API
+  version: 0.1.0
+servers:
+  - url: http://localhost:4000
+paths:
+  /api/application/register:
+    post:
+      summary: Register candidate
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string }
+      responses:
+        "201": { description: Candidate created }
+        "409": { description: Candidate already exists }
+  /api/application/applications:
+    post:
+      summary: Submit application
+      responses:
+        "201": { description: Application submitted }
+  /api/payment/payments:
+    post:
+      summary: Initiate fee payment
+      responses:
+        "201": { description: Payment initiated }
+  /api/payment/payments/{id}/callback:
+    post:
+      summary: Process idempotent gateway callback
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Callback applied or recognised as duplicate }
+  /api/allocation/allocation/allocate:
+    post:
+      summary: Allocate a candidate deterministically
+      responses:
+        "201": { description: Seat allocated }
+        "409": { description: No capacity available }
+  /api/admit-card/admit-cards/bulk:
+    post:
+      summary: Start or continue bulk admit-card generation
+      responses:
+        "200": { description: Bulk generation status }
+  /api/scanning/batches/{batchId}/chunks:
+    post:
+      summary: Upload a resumable batch chunk
+      parameters:
+        - { name: batchId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Chunk received }
+  /api/scoring/answer-keys:
+    post:
+      summary: Publish a versioned answer key
+      responses:
+        "200": { description: Answer key published }

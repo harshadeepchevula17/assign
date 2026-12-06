@@ -1,0 +1,131 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pariksha}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pariksha}
+      POSTGRES_DB: parikshahub
+    ports: ["5432:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pariksha"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-pariksha}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-pariksha}
+    ports: ["5672:5672", "15672:15672"]
+    volumes: ["rabbitmq-data:/var/lib/rabbitmq"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio-secret}
+    ports: ["9000:9000", "9001:9001"]
+    volumes: ["minio-data:/data"]
+
+  application:
+    build: ./services/application
+    environment:
+      PORT: 4101
+      DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/parikshahub?schema=application
+      RABBITMQ_URL: amqp://pariksha:pariksha@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production}
+    ports: ["4101:4101"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  payment:
+    build: ./services/payment
+    environment:
+      PORT: 4102
+      DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/parikshahub?schema=payment
+      RABBITMQ_URL: amqp://pariksha:pariksha@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+    ports: ["4102:4102"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  allocation:
+    build: ./services/allocation
+    environment:
+      PORT: 4103
+      DATABASE_URL: postgresql://pariksha:pariksha@postgres:5432/parikshahub?schema=allocation
+      RABBITMQ_URL: amqp://pariksha:pariksha@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+    ports: ["4103:4103"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+
+  admit-card:
+    build: ./services/admit-card
+    environment:
+      PORT: 4104
+    ports: ["4104:4104"]
+
+  scanning:
+    build: ./services/scanning
+    environment:
+      PORT: 4105
+    ports: ["4105:4105"]
+
+  scoring:
+    build: ./services/scoring
+    environment:
+      PORT: 4106
+    ports: ["4106:4106"]
+
+  gateway:
+    build: ./services/gateway
+    environment:
+      PORT: 4000
+      APPLICATION_URL: http://application:4101
+      PAYMENT_URL: http://payment:4102
+      ALLOCATION_URL: http://allocation:4103
+      ADMIT_CARD_URL: http://admit-card:4104
+      SCANNING_URL: http://scanning:4105
+      SCORING_URL: http://scoring:4106
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production}
+    ports: ["4000:4000"]
+    depends_on:
+      - application
+      - payment
+      - allocation
+      - admit-card
+      - scanning
+      - scoring
+
+  frontend:
+    build: ./frontend
+    ports: ["5173:80"]
+    depends_on:
+      - gateway
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
+  minio-data:
