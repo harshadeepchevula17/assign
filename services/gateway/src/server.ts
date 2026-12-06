@@ -11,29 +11,43 @@ app.use((req, res, next) => {
   next();
 });
 
-const routes: Array<[RegExp, string]> = [
-  [/^\/api\/application/, process.env.APPLICATION_URL || "http://localhost:4101"],
-  [/^\/api\/payment/, process.env.PAYMENT_URL || "http://localhost:4102"],
-  [/^\/api\/allocation/, process.env.ALLOCATION_URL || "http://localhost:4103"],
-  [/^\/api\/admit-card/, process.env.ADMIT_CARD_URL || "http://localhost:4104"],
-  [/^\/api\/scanning/, process.env.SCANNING_URL || "http://localhost:4105"],
-  [/^\/api\/scoring/, process.env.SCORING_URL || "http://localhost:4106"]
-  ,
-  [/^\/api\/objection/, process.env.OBJECTION_URL || "http://localhost:4107"],
-  [/^\/api\/result/, process.env.RESULT_URL || "http://localhost:4108"],
-  [/^\/api\/notification/, process.env.NOTIFICATION_URL || "http://localhost:4109"],
-  [/^\/api\/department/, process.env.DEPARTMENT_URL || "http://localhost:4110"]
+const routes = [
+  { service: "application", pattern: /^\/api\/application/, base: process.env.APPLICATION_URL || "http://localhost:4101" },
+  { service: "payment", pattern: /^\/api\/payment/, base: process.env.PAYMENT_URL || "http://localhost:4102" },
+  { service: "allocation", pattern: /^\/api\/allocation/, base: process.env.ALLOCATION_URL || "http://localhost:4103" },
+  { service: "admit-card", pattern: /^\/api\/admit-card/, base: process.env.ADMIT_CARD_URL || "http://localhost:4104" },
+  { service: "scanning", pattern: /^\/api\/scanning/, base: process.env.SCANNING_URL || "http://localhost:4105" },
+  { service: "scoring", pattern: /^\/api\/scoring/, base: process.env.SCORING_URL || "http://localhost:4106" },
+  { service: "objection", pattern: /^\/api\/objection/, base: process.env.OBJECTION_URL || "http://localhost:4107" },
+  { service: "result", pattern: /^\/api\/result/, base: process.env.RESULT_URL || "http://localhost:4108" },
+  { service: "notification", pattern: /^\/api\/notification/, base: process.env.NOTIFICATION_URL || "http://localhost:4109" },
+  { service: "department", pattern: /^\/api\/department/, base: process.env.DEPARTMENT_URL || "http://localhost:4110" }
 ];
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "gateway" }));
 
+app.get("/ready", async (_req, res) => {
+  const services = await Promise.all(routes.map(async route => {
+    try {
+      const response = await fetch(`${route.base}/health`, { signal: AbortSignal.timeout(2000) });
+      return { service: route.service, healthy: response.ok, statusCode: response.status };
+    } catch {
+      return { service: route.service, healthy: false, statusCode: null };
+    }
+  }));
+  const ready = services.every(service => service.healthy);
+  return res.status(ready ? 200 : 503).json({
+    status: ready ? "ready" : "not_ready",
+    services
+  });
+});
+
 app.all("*", async (req, res) => {
-  const route = routes.find(([pattern]) => pattern.test(req.path));
+  const route = routes.find(candidate => candidate.pattern.test(req.path));
   if (!route) return res.status(404).json({ error: "NOT_FOUND" });
-  const base = route[1];
   const suffix = req.path.replace(/^\/api\/(application|payment|allocation|admit-card|scanning|scoring|objection|result|notification|department)/, "");
   try {
-    const response = await fetch(`${base}${suffix}`, {
+    const response = await fetch(`${route.base}${suffix}`, {
       method: req.method,
       headers: {
         "content-type": "application/json",

@@ -8,13 +8,11 @@ const { PrismaClient: ApplicationClient, Prisma: ApplicationPrisma } =
 const { connectConfirmedChannel, consumeWithRetry, createEvent, publishConfirmed } =
   require("../../packages/events/dist");
 
-const paymentDatabaseUrl = process.env.PAYMENT_DATABASE_URL || process.env.DATABASE_URL;
-const applicationDatabaseUrl = process.env.APPLICATION_DATABASE_URL || process.env.DATABASE_URL;
+const paymentDatabaseUrl = process.env.PAYMENT_DATABASE_URL;
+const applicationDatabaseUrl = process.env.APPLICATION_DATABASE_URL;
 const rabbitUrl = process.env.RABBITMQ_URL;
 
-test("PostgreSQL persists payment state across independent Prisma clients and rolls back outbox atomically", {
-  skip: !paymentDatabaseUrl && "Set PAYMENT_DATABASE_URL (or DATABASE_URL) to a migrated PostgreSQL instance"
-}, async () => {
+test("PostgreSQL persists payment state across independent Prisma clients and rolls back outbox atomically", async () => {
   const firstClient = new PaymentClient({ datasources: { db: { url: paymentDatabaseUrl } } });
   const secondClient = new PaymentClient({ datasources: { db: { url: paymentDatabaseUrl } } });
   const applicationId = crypto.randomUUID();
@@ -63,9 +61,7 @@ test("PostgreSQL persists payment state across independent Prisma clients and ro
   }
 });
 
-test("RabbitMQ redelivers after handler failure and processed-event uniqueness suppresses duplicate effects", {
-  skip: (!applicationDatabaseUrl || !rabbitUrl) && "Set APPLICATION_DATABASE_URL (or DATABASE_URL) and RABBITMQ_URL with migrations applied"
-}, async () => {
+test("RabbitMQ redelivers after handler failure and processed-event uniqueness suppresses duplicate effects", async () => {
   const appClient = new ApplicationClient({ datasources: { db: { url: applicationDatabaseUrl } } });
   const queue = `integration.dedup.${crypto.randomUUID()}`;
   const event = createEvent("IntegrationProbe", crypto.randomUUID(), { probe: true });
@@ -74,9 +70,10 @@ test("RabbitMQ redelivers after handler failure and processed-event uniqueness s
   let effects = 0;
   let received;
   let resolveDedup;
+  let consumerTask;
   const duplicateHandled = new Promise(resolve => { resolveDedup = resolve; });
 
-  const consumerTask = consumeWithRetry({
+  consumerTask = consumeWithRetry({
       url: rabbitUrl, queue, routingKeys: [event.eventType], retryDelaysMs: [100], maxRetries: 1,
       signal: controller.signal,
       handle: async current => {
@@ -117,6 +114,10 @@ test("RabbitMQ redelivers after handler failure and processed-event uniqueness s
   } finally {
     clearTimeout(received);
     controller.abort();
+    await consumerTask;
+    await channel?.deleteQueue(queue);
+    await channel?.deleteQueue(`${queue}.dead`);
+    await channel?.deleteQueue(`${queue}.retry.100`);
     await channel?.connection.close().catch(() => undefined);
     await appClient.processedEvent.deleteMany({ where: { eventId: event.eventId } });
     await appClient.$disconnect();

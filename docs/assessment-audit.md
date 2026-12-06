@@ -2,11 +2,11 @@
 
 ## Evidence boundary
 
-This audit distinguishes source implementation from behavior verified against running infrastructure. Docker, PostgreSQL, and RabbitMQ were unavailable in this environment. No migrations were applied, no RabbitMQ message was observed, and no DB-backed service restart was tested. The mandatory HTTP suite was attempted against the current code and failed because the gateway was not running. Its earlier 5/5 result came from the previous in-memory version and is not evidence for this revision.
+This audit distinguishes source implementation from behavior verified against running infrastructure. Docker is not installed, WSL is not installed, and this Windows account is not an administrator. PostgreSQL and RabbitMQ are not running. No migrations were applied, no RabbitMQ message was observed, and no DB-backed service restart was tested. Current test wrappers detect missing infrastructure and stop before assertions; no scenario pass is claimed.
 
 ## Mandatory scenarios
 
-Exact test source: [`test/mandatory-scenarios.test.cjs`](../test/mandatory-scenarios.test.cjs). All requests go through `PARIKSHAHUB_GATEWAY_URL` (default `http://localhost:4000`). The assertions below are implemented in the test file; the current run did not reach them because the gateway was unavailable.
+Exact test source: [`test/mandatory-scenarios.test.cjs`](../test/mandatory-scenarios.test.cjs). All requests go through `PARIKSHAHUB_GATEWAY_URL` (default `http://localhost:4000`). The assertions below are implemented in the test file; the current run did not reach them because readiness preflight could not contact the gateway.
 
 | Scenario | Input and expected result | Business/failure/recovery assertions |
 | --- | --- | --- |
@@ -18,15 +18,15 @@ Exact test source: [`test/mandatory-scenarios.test.cjs`](../test/mandatory-scena
 
 ### Actual mandatory-suite output
 
-Command: `npm run test:mandatory`
+Command: `npm run test:mandatory` (exit code 2; no tests were started)
 
 ```text
-tests 5
-pass 0
-fail 5
+INFRASTRUCTURE PRECHECK FAILED: http://localhost:4000/ready did not report all services ready within 15000ms.
+Last readiness result: fetch failed
+Start the complete stack with `npm run start:all`, then rerun `npm run test:mandatory`.
 ```
 
-All five failed before exercising assertions with `ECONNREFUSED` at `localhost:4000` (IPv6 and IPv4). They were not skipped or represented as passing.
+This is a prerequisite failure, not five scenario failures. The previous revision's 0-passed/5-failed output was caused by connection-refused errors before assertions.
 
 ## Feature status
 
@@ -48,7 +48,8 @@ Statuses describe both implementation and available evidence. Paths are reposito
 | React portals | Partially implemented | `frontend/src/main.tsx` provides Candidate, Admin, Evaluator, and Department views and API calls. Vite production bundling and browser rendering were verified; backend interactions were not, and role workflows are incomplete. |
 | Event contracts and transport | Implemented but not tested | `packages/events/src/index.ts` defines envelopes, confirmed publish, outbox draining, retries, and consumer handling. Core services wire this to Prisma; no live RabbitMQ verification. |
 | Scenario runner | Partially implemented | `scripts/scenario-runner.cjs` exercises a cross-service happy path; `test/mandatory-scenarios.test.cjs` contains five focused HTTP cases. Current mandatory run cannot reach the gateway. |
-| Docker Compose | Implemented but not tested | `docker-compose.yml`, `docker/service.Dockerfile`, and `scripts/container-start.cjs` describe the multi-service environment. YAML parsing passed, but Docker/Compose configuration and startup were not run. |
+| Startup/readiness checks | Implemented but not tested | `scripts/start-stack.cjs`, `scripts/run-mandatory.cjs`, and gateway `/ready` coordinate startup and preflight; Docker was unavailable, so runtime order is not verified. |
+| Docker Compose | Implemented but not tested | `docker-compose.yml`, `docker/service.Dockerfile`, and `scripts/container-start.cjs` include health dependencies for every API. YAML parsing passed, but Docker Compose schema validation and startup were not run. |
 | Assessment documentation | Implemented but not tested | `README.md`, `docs/architecture.md`, `docs/database.md`, `docs/events.md`, `docs/operations.md`, and `docs/openapi.yaml`. Documentation has not been independently reviewed against every PDF requirement. |
 | Timed payment-provider timeout simulation | Not implemented | `services/payment/src/server.ts` accepts provider callbacks but has no timer/timeout worker. Scenario 1 tests FAILED-to-COMPLETED callback recovery, not an actual timeout. |
 | Production deployment, staff demo accounts, and load evidence | Not implemented | No deployed environment, seeded staff accounts, or representative load-test results are available. |
@@ -58,12 +59,15 @@ Statuses describe both implementation and available evidence. Paths are reposito
 | Check | Command | Actual result |
 | --- | --- | --- |
 | Workspace TypeScript and frontend production build | `npm run build` | Exit 0. All workspaces compiled; Vite 4.5.14/Rollup production build emitted `frontend/dist/`. |
-| PostgreSQL/RabbitMQ integration tests | `npm run test:integration` | Exit 0, 0 passed, 2 skipped because connection variables were absent. This is not infrastructure verification. |
-| Prisma migrations against PostgreSQL | `$env:APPLICATION_DATABASE_URL='postgresql://pariksha:pariksha@localhost:5432/parikshahub?schema=application'; npm run db:migrate` | Failed with Prisma P1001: cannot reach `localhost:5432`. No migration was applied. |
-| Compose YAML syntax | Python/PyYAML parse of `docker-compose.yml` | Parsed; 16 services found, including PostgreSQL, RabbitMQ, Redis, gateway, and frontend. This does not validate Compose schema or start containers. |
-| Docker startup | `docker compose up --build` | Not run: Docker CLI/Engine is unavailable. |
-| Browser rendering | Opened `http://127.0.0.1:5173/` in integrated browser | Page title and candidate portal rendered. Calls to the unavailable gateway returned HTTP 500; no lifecycle interaction succeeded. |
-| Mandatory HTTP scenarios | `npm run test:mandatory` | Failed 5/5 before test assertions: gateway connection refused at `localhost:4000`. |
+| PostgreSQL/RabbitMQ integration tests | `npm run test:integration` | Build passed; command exited 2 before tests with `INFRASTRUCTURE PRECHECK FAILED: set APPLICATION_DATABASE_URL, PAYMENT_DATABASE_URL, ALLOCATION_DATABASE_URL, RABBITMQ_URL`. No tests were skipped or run. |
+| Prisma migrations against PostgreSQL | `npm run db:migrate` | Failed with Prisma P1001: cannot reach `localhost:5432`. No migration was applied. |
+| Compose YAML syntax | Python/PyYAML parse of `docker-compose.yml` | Parsed; 16 services found. All ten gateway dependencies now use `service_healthy`; this is syntax-only, not Compose schema validation. |
+| One-command startup | `npm run start:all` | Exited 2: `INFRASTRUCTURE PRECHECK FAILED: Docker Compose is unavailable. Install Docker Desktop with Compose v2 and enable its Linux container engine.` |
+| Docker/WSL availability | `Get-Command docker, docker-compose, psql, postgres, rabbitmqctl, winget, choco`; `wsl --status` | Only winget and Chocolatey were found among requested tools. WSL reports not installed; account is not Administrator. |
+| Infrastructure ports | `Test-NetConnection localhost -Port 5432/5672/4000` | All returned `False`. |
+| Browser rendering | Earlier integrated-browser check at `http://127.0.0.1:5173/` | Candidate page rendered, but API requests returned HTTP 500. No current real API interaction was possible. |
+| Mandatory HTTP scenarios | `npm run test:mandatory` | Exited 2 at readiness preflight after 15 seconds; gateway `/ready` fetch failed. Scenario assertions were not started. |
+| Persistent service restart test | `test/integration/service-restart.test.cjs` | Added for Application, Payment and Allocation; not executed because required PostgreSQL/RabbitMQ services are unavailable. |
 
 ## Runtime limitations and blockers
 
@@ -72,6 +76,7 @@ Statuses describe both implementation and available evidence. Paths are reposito
 - Docker Compose schema validation and full container startup remain unverified.
 - Only Application, Payment, and Allocation have Prisma-backed persistence. Admit Card, Scanning, Scoring, Objection, Result, Notification, and Department remain process-local.
 - The frontend bundle and initial page render, but real API interactions and complete role-based workflows are unverified/incomplete.
+- The new startup/readiness and test-preflight code is build-checked only; Compose did not run.
 - The payment scenario checks failure-to-success callback recovery, but does not simulate a provider timeout timer.
 - No production deployment, representative load test, seeded staff accounts, or demo video is available.
 
@@ -79,14 +84,14 @@ Statuses describe both implementation and available evidence. Paths are reposito
 
 ### Preferred: Docker Compose
 
-Requires Docker Engine/Desktop and Compose v2. From the repository root in PowerShell:
+Requires Docker Desktop/Engine, Compose v2.20+, and a working Linux container engine. From the repository root in PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
-docker compose up --build
+npm run start:all
 ```
 
-The Compose file starts PostgreSQL, RabbitMQ, Redis, MinIO, APIs, gateway and frontend. The three Prisma-backed services deploy migrations before starting. This startup path has not been run here. Local URLs: frontend `http://localhost:5173`, gateway `http://localhost:4000`, RabbitMQ management `http://localhost:15672`.
+`start:all` runs `docker compose up --build --wait --wait-timeout 300`; Compose waits for all service health checks. Gateway `/ready` checks all ten service `/health` endpoints, and the frontend waits for a healthy gateway. This startup path has not been run here because Docker/WSL are unavailable. Local URLs: frontend `http://localhost:5173`, gateway `http://localhost:4000`, RabbitMQ management `http://localhost:15672`.
 
 ### Local processes
 
@@ -113,7 +118,7 @@ npm run test:mandatory
 npm run test:integration
 ```
 
-The integration suite requires `PAYMENT_DATABASE_URL`, `APPLICATION_DATABASE_URL`, and `RABBITMQ_URL` with migrations applied. Do not treat skipped tests as passes.
+The integration suite requires schema-scoped `APPLICATION_DATABASE_URL`, `PAYMENT_DATABASE_URL`, `ALLOCATION_DATABASE_URL`, and `RABBITMQ_URL`, with migrations applied. It now fails before tests rather than skipping when prerequisites are missing. It includes a real broker retry/dedup test and service process restart persistence test, neither run here.
 
 ## Three-minute demo walkthrough
 

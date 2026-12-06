@@ -8,13 +8,14 @@
     "frontend"
   ],
   "scripts": {
+    "start:all": "node scripts/start-stack.cjs",
     "build": "npm run db:generate && npm run --workspaces --if-present build",
     "db:generate": "node scripts/generate-prisma.cjs",
     "db:migrate": "node scripts/migrate-all.cjs",
     "test": "npm run --workspaces --if-present test",
-    "test:integration": "npm run db:generate && npm run build --workspace @parikshahub/events && node --test test/integration/postgres-rabbitmq.test.cjs",
+    "test:integration": "npm run build && node scripts/run-integration.cjs",
     "test:scenarios": "node scripts/scenario-runner.cjs",
-    "test:mandatory": "node --test test/mandatory-scenarios.test.cjs",
+    "test:mandatory": "node scripts/run-mandatory.cjs",
     "test:property": "vitest run --config vitest.property.config.ts",
     "test:load": "k6 run tests/load/result-lookups.js",
     "dev:gateway": "npm --workspace @parikshahub/gateway run dev",
@@ -24,6 +25,10 @@
     "dev:admit-card": "npm --workspace @parikshahub/admit-card run dev",
     "dev:scanning": "npm --workspace @parikshahub/scanning run dev",
     "dev:scoring": "npm --workspace @parikshahub/scoring run dev",
+    "dev:objection": "npm --workspace @parikshahub/objection run dev",
+    "dev:result": "npm --workspace @parikshahub/result run dev",
+    "dev:notification": "npm --workspace @parikshahub/notification run dev",
+    "dev:department": "npm --workspace @parikshahub/department run dev",
     "dev:frontend": "npm --workspace @parikshahub/frontend run dev"
   },
   "engines": {

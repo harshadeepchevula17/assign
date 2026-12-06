@@ -4,16 +4,16 @@ ParikshaHub is a TypeScript microservice prototype for the examination lifecycle
 
 ## One-command Docker startup
 
-Prerequisite: Docker Engine/Desktop with Compose v2.
+Prerequisite: Docker Desktop/Engine with Compose v2.20 or newer.
 
 ```powershell
 Copy-Item .env.example .env
-docker compose up --build
+npm run start:all
 ```
 
-Intended URLs: candidate/admin/evaluator/department frontend `http://localhost:5173`, gateway `http://localhost:4000`, RabbitMQ management UI `http://localhost:15672`, MinIO console `http://localhost:9001`. Service containers run migrations before the three database-backed services start. Compose startup has not been executed in this environment.
+`start:all` builds and starts the Compose stack, then waits up to five minutes for its health checks. The gateway readiness check requires all ten APIs to answer `/health`; the frontend waits for the ready gateway. The command returns after services are healthy and leaves them running in the background.
 
-Stop with `Ctrl+C`. Persistent data uses Compose volumes. Restart a service independently with `docker compose restart payment`. Scale consumer-bearing services with `docker compose up --scale allocation=2 allocation`; validate actual scaling once Docker is available.
+URLs: frontend `http://localhost:5173`, gateway `http://localhost:4000`, RabbitMQ management UI `http://localhost:15672`, MinIO console `http://localhost:9001`. Follow logs with `docker compose logs -f`; stop the stack with `docker compose down`. Persistent data uses Compose volumes. Service containers apply their Prisma migrations before starting.
 
 ## Environment
 
@@ -50,14 +50,29 @@ $env:RABBITMQ_URL = "amqp://pariksha:pariksha@localhost:5672"
 npm run dev:allocation
 ```
 
-Start the gateway and frontend in additional terminals:
+Start the remaining API services, each in its own terminal:
+
+```powershell
+npm run dev:admit-card
+npm run dev:scanning
+npm run dev:scoring
+npm run dev:objection
+npm run dev:result
+npm run dev:notification
+npm run dev:department
+```
+
+After all ten APIs report healthy, start the gateway in one terminal and the frontend in another:
 
 ```powershell
 npm run dev:gateway
+```
+
+```powershell
 npm run dev:frontend
 ```
 
-Other APIs can be launched with `npm --workspace @parikshahub/<service> run dev`.
+The mandatory test preflight checks all ten APIs through the gateway's `/ready` endpoint before executing a scenario.
 
 ## Build and tests
 
@@ -68,7 +83,21 @@ npm run test:mandatory
 npm run test:integration
 ```
 
-`npm run test:mandatory` requires all required APIs running against PostgreSQL. `npm run test:integration` requires `PAYMENT_DATABASE_URL`, `APPLICATION_DATABASE_URL` and `RABBITMQ_URL`, with migrations already applied. Infrastructure-dependent tests are reported as skipped if their connection variables are absent; skipped is not a pass.
+`npm run test:mandatory` first polls the gateway `/ready` endpoint for all ten APIs. If prerequisites are unavailable, it exits with an infrastructure-precheck message and does not report scenario failures. After readiness succeeds, the five HTTP scenarios run as assertions.
+
+`npm run test:integration` builds the project and requires migrated service schemas plus real PostgreSQL and RabbitMQ connections. It requires `APPLICATION_DATABASE_URL`, `PAYMENT_DATABASE_URL`, `ALLOCATION_DATABASE_URL`, and `RABBITMQ_URL`; it fails before running assertions if any prerequisite is unavailable. No infrastructure tests are skipped.
+
+For local verification without Compose, set those four variables to schema-scoped connection URLs before running the integration command. For example:
+
+```powershell
+$env:APPLICATION_DATABASE_URL = "postgresql://pariksha:pariksha@localhost:5432/parikshahub?schema=application"
+$env:PAYMENT_DATABASE_URL = "postgresql://pariksha:pariksha@localhost:5432/parikshahub?schema=payment"
+$env:ALLOCATION_DATABASE_URL = "postgresql://pariksha:pariksha@localhost:5432/parikshahub?schema=allocation"
+$env:RABBITMQ_URL = "amqp://pariksha:pariksha@localhost:5672"
+npm run test:integration
+```
+
+No live database, broker, container startup, or end-to-end frontend verification was available in the implementation environment. A successful build or readiness-script precheck is not evidence that these services ran.
 
 ## Demo credentials and submission links
 

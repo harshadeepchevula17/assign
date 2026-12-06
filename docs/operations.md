@@ -2,13 +2,21 @@
 
 ## Local start
 
-Docker Compose provides PostgreSQL, Redis, RabbitMQ, MinIO and the application services:
+From the repository root, the single-command startup builds the services and waits for their health checks:
 
-```bash
-docker compose up --build
+```powershell
+npm run start:all
 ```
 
-Docker must be installed on the reviewer machine. It was not available in the development environment used for local verification.
+Requires Docker Desktop/Engine with Compose v2.20 or newer. The gateway `/ready` endpoint checks all ten upstream APIs; Compose does not mark the gateway healthy until every API is healthy. The frontend waits on the gateway health status. Stop the detached stack with `docker compose down`.
+
+Run the mandatory scenarios only after startup reports ready:
+
+```powershell
+npm run test:mandatory
+```
+
+The test command polls gateway readiness and exits with a distinct infrastructure-precheck error if dependencies are unavailable. Scenario assertions only run after readiness succeeds.
 
 ## Scaling
 
@@ -16,7 +24,7 @@ Workers should scale independently through Docker Compose service replicas. Bulk
 
 ## Health and shutdown
 
-Each HTTP service exposes `/health`. RabbitMQ consumers should stop accepting work after a shutdown signal, acknowledge completed work, and leave in-flight work unacknowledged for redelivery.
+Each HTTP service exposes `/health`; the gateway exposes `/ready` and reports each upstream's health. RabbitMQ consumers should stop accepting work after a shutdown signal, acknowledge completed work, and leave in-flight work unacknowledged for redelivery.
 
 ## Known bottlenecks
 
