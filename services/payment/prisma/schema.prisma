@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  output   = "../generated/client"
 }
 datasource db {
   provider = "postgresql"
@@ -14,6 +15,7 @@ model Payment {
   status        String
   transactions  PaymentTransaction[]
   outbox        OutboxEvent[]
+  waived        Boolean @default(false)
 }
 
 model PaymentTransaction {
@@ -22,6 +24,7 @@ model PaymentTransaction {
   callbackId String @unique
   status    String
   createdAt DateTime @default(now())
+  payload   Json?
   payment   Payment @relation(fields: [paymentId], references: [id])
 }
 
@@ -39,14 +42,26 @@ model OutboxEvent {
   payload       Json
   correlationId String
   publishedAt   DateTime?
+  lockedUntil   DateTime?
+  attempts      Int      @default(0)
   createdAt     DateTime @default(now())
   paymentId     String?
   refundId      String?
   payment       Payment? @relation(fields: [paymentId], references: [id])
   refund        Refund? @relation(fields: [refundId], references: [id])
+  @@index([publishedAt, createdAt])
 }
 
 model ProcessedEvent {
   eventId     String @id
   processedAt DateTime @default(now())
+}
+
+model ApplicationReference {
+  id          String @id
+  candidateId String
+  preferences Json
+  groundFloor Boolean @default(false)
+  scribe      Boolean @default(false)
+  receivedAt  DateTime @default(now())
 }

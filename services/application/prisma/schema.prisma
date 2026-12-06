@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  output   = "../generated/client"
 }
 
 datasource db {
@@ -16,6 +17,7 @@ model Candidate {
   applications  Application[]
   preferences   DistrictPreference[]
   accessibility AccessibilityRequirement?
+  photoUrl      String?
 }
 
 model Application {
@@ -23,8 +25,12 @@ model Application {
   candidateId String
   status      String
   submittedAt DateTime?
+  preferences Json
+  groundFloor Boolean @default(false)
+  scribe      Boolean @default(false)
   candidate   Candidate @relation(fields: [candidateId], references: [id])
   outbox      OutboxEvent[]
+  @@unique([candidateId])
 }
 
 model DistrictPreference {
@@ -50,10 +56,13 @@ model OutboxEvent {
   payload       Json
   correlationId String
   publishedAt   DateTime?
+  lockedUntil   DateTime?
+  attempts      Int      @default(0)
   createdAt     DateTime @default(now())
   applicationId String?
   application   Application? @relation(fields: [applicationId], references: [id])
   @@index([publishedAt, createdAt])
+  @@index([createdAt])
 }
 
 model ProcessedEvent {

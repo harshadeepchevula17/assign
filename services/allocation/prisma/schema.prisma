@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  output   = "../generated/client"
 }
 datasource db {
   provider = "postgresql"
@@ -32,6 +33,9 @@ model ExaminationShift {
   centreId  String
   name      String
   capacity  Int
+  used      Int @default(0)
+  groundFloorCapacity Int @default(0)
+  groundFloorUsed Int @default(0)
   centre    Centre @relation(fields: [centreId], references: [id])
   allocations SeatAllocation[]
   capacities CentreCapacity[]
@@ -43,7 +47,10 @@ model SeatAllocation {
   centreId      String
   shiftId       String
   shift         ExaminationShift @relation(fields: [shiftId], references: [id])
+  groundFloor   Boolean @default(false)
+  scribe        Boolean @default(false)
   createdAt     DateTime @default(now())
+  @@index([centreId, shiftId])
 }
 
 model OutboxEvent {
@@ -52,10 +59,29 @@ model OutboxEvent {
   payload       Json
   correlationId String
   publishedAt   DateTime?
+  lockedUntil   DateTime?
+  attempts      Int      @default(0)
   createdAt     DateTime @default(now())
+  @@index([publishedAt, createdAt])
 }
 
 model ProcessedEvent {
   eventId     String @id
   processedAt DateTime @default(now())
+}
+
+model AllocationRequest {
+  applicationId String @id
+  candidateId   String
+  preferences   Json
+  groundFloor   Boolean @default(false)
+  scribe        Boolean @default(false)
+  paid          Boolean @default(false)
+  createdAt     DateTime @default(now())
+}
+
+model PaymentConfirmation {
+  applicationId String @id
+  eventId       String @unique
+  confirmedAt   DateTime @default(now())
 }

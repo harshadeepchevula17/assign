@@ -8,9 +8,11 @@
     "frontend"
   ],
   "scripts": {
-    "build": "npm run -ws --if-present build",
-    "test": "npm run -ws --if-present test",
-    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "build": "npm run db:generate && npm run --workspaces --if-present build",
+    "db:generate": "node scripts/generate-prisma.cjs",
+    "db:migrate": "node scripts/migrate-all.cjs",
+    "test": "npm run --workspaces --if-present test",
+    "test:integration": "npm run db:generate && npm run build --workspace @parikshahub/events && node --test test/integration/postgres-rabbitmq.test.cjs",
     "test:scenarios": "node scripts/scenario-runner.cjs",
     "test:mandatory": "node --test test/mandatory-scenarios.test.cjs",
     "test:property": "vitest run --config vitest.property.config.ts",
@@ -26,9 +28,6 @@
   },
   "engines": {
     "node": ">=20"
-  },
-  "overrides": {
-    "rollup": "npm:@rollup/wasm-node@4.28.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

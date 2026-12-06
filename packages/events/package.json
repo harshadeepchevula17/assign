@@ -8,7 +8,13 @@
     "test": "node --test test/index.test.cjs"
   },
   "dependencies": {
+    "amqplib": "^0.10.5",
     "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/amqplib": "^0.10.5",
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

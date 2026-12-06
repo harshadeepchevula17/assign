@@ -6,6 +6,7 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "db:migrate": "prisma migrate deploy --schema prisma/schema.prisma",
     "test": "node --test"
   },
   "dependencies": {
