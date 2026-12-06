@@ -1,0 +1,10 @@
+import express from "express";
+import { z } from "zod";
+import crypto from "node:crypto";
+const app=express();app.use(express.json());
+const objections=new Map<string,{id:string;candidateId:string;question:number;fee:number;status:"SUBMITTED"|"APPROVED"|"REJECTED";refundStatus:"NONE"|"COMPLETED"}>();
+const refunds=new Map<string,{objectionId:string;amount:number}>();
+app.get("/health",(_req,res)=>res.json({status:"ok",service:"objection"}));
+app.post("/objections",(req,res)=>{const input=z.object({candidateId:z.string().uuid(),question:z.number().int().min(1).max(150)}).safeParse(req.body);if(!input.success)return res.status(400).json({error:"INVALID_INPUT"});const id=crypto.randomUUID();objections.set(id,{id,candidateId:input.data.candidateId,question:input.data.question,fee:100,status:"SUBMITTED",refundStatus:"NONE"});return res.status(201).json(objections.get(id));});
+app.post("/objections/:id/review",(req,res)=>{const objection=objections.get(req.params.id);if(!objection)return res.status(404).json({error:"NOT_FOUND"});const input=z.object({decision:z.enum(["APPROVED","REJECTED"]),reason:z.string().min(3)}).safeParse(req.body);if(!input.success)return res.status(400).json({error:"INVALID_INPUT"});objection.status=input.data.decision;if(objection.status==="APPROVED"&&!refunds.has(objection.id)){refunds.set(objection.id,{objectionId:objection.id,amount:100});objection.refundStatus="COMPLETED";}return res.json(objection);});
+app.get("/objections",(req,res)=>res.json([...objections.values()]));app.listen(Number(process.env.PORT||4107),()=>console.log("objection service listening"));

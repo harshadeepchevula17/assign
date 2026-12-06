@@ -12,6 +12,7 @@
     "test": "npm run -ws --if-present test",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:scenarios": "node scripts/scenario-runner.cjs",
+    "test:mandatory": "node --test test/mandatory-scenarios.test.cjs",
     "test:property": "vitest run --config vitest.property.config.ts",
     "test:load": "k6 run tests/load/result-lookups.js",
     "dev:gateway": "npm --workspace @parikshahub/gateway run dev",
@@ -25,6 +26,9 @@
   },
   "engines": {
     "node": ">=20"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@4.28.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

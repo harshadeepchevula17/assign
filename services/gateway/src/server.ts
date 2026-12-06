@@ -18,13 +18,18 @@ const routes: Array<[RegExp, string]> = [
   [/^\/api\/admit-card/, process.env.ADMIT_CARD_URL || "http://localhost:4104"],
   [/^\/api\/scanning/, process.env.SCANNING_URL || "http://localhost:4105"],
   [/^\/api\/scoring/, process.env.SCORING_URL || "http://localhost:4106"]
+  ,
+  [/^\/api\/objection/, process.env.OBJECTION_URL || "http://localhost:4107"],
+  [/^\/api\/result/, process.env.RESULT_URL || "http://localhost:4108"],
+  [/^\/api\/notification/, process.env.NOTIFICATION_URL || "http://localhost:4109"],
+  [/^\/api\/department/, process.env.DEPARTMENT_URL || "http://localhost:4110"]
 ];
 
 app.all("*", async (req, res) => {
   const route = routes.find(([pattern]) => pattern.test(req.path));
   if (!route) return res.status(404).json({ error: "NOT_FOUND" });
   const base = route[1];
-  const suffix = req.path.replace(/^\/api\/(application|payment|allocation|admit-card|scanning|scoring)/, "");
+  const suffix = req.path.replace(/^\/api\/(application|payment|allocation|admit-card|scanning|scoring|objection|result|notification|department)/, "");
   try {
     const response = await fetch(`${base}${suffix}`, {
       method: req.method,

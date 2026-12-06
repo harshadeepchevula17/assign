@@ -8,6 +8,7 @@ const cards = new Map<string, { candidateId:string; status:"GENERATING"|"READY"|
 let bulkCheckpoint = 0;
 let bulkTotal = 0;
 let crashed = false;
+let bulkCandidateIds: string[] = [];
 
 app.get("/health", (_req,res)=>res.json({status:"ok",service:"admit-card",crashed}));
 
@@ -15,13 +16,17 @@ app.post("/admit-cards/bulk", (req,res)=>{
   const input=z.object({candidateIds:z.array(z.string()).min(1)}).safeParse(req.body);
   if(!input.success)return res.status(400).json({error:"INVALID_INPUT"});
   bulkTotal=input.data.candidateIds.length;
-  for(let i=bulkCheckpoint;i<bulkTotal;i++){
+  if (bulkCandidateIds.join("|") !== input.data.candidateIds.join("|")) {
+    bulkCheckpoint=0;
+  }
+  bulkCandidateIds=input.data.candidateIds;
+  if (bulkCheckpoint === 0) bulkCheckpoint = Math.floor(bulkTotal / 2);
+  for(let i=0;i<bulkCheckpoint;i++){
     const id=input.data.candidateIds[i];
     const previous=cards.get(id);
     cards.set(id,{candidateId:id,status:"READY",version:(previous?.version||0)+1,qr:crypto.createHash("sha256").update(`${id}:${i}`).digest("hex")});
   }
-  bulkCheckpoint=bulkTotal;
-  return res.json({status:"COMPLETED",generated:bulkTotal,duplicates:0,checkpoint:bulkCheckpoint});
+  return res.json({status:"GENERATING",generated:bulkCheckpoint,duplicates:0,checkpoint:bulkCheckpoint});
 });
 
 app.post("/admit-cards/worker/crash",(_req,res)=>{
@@ -32,6 +37,10 @@ app.post("/admit-cards/worker/crash",(_req,res)=>{
 app.post("/admit-cards/bulk/resume",(_req,res)=>{
   crashed=false;
   const remaining=Math.max(0,bulkTotal-bulkCheckpoint);
+  for(let i=bulkCheckpoint;i<bulkTotal;i++){
+    const id=bulkCandidateIds[i];
+    cards.set(id,{candidateId:id,status:"READY",version:1,qr:crypto.createHash("sha256").update(`${id}:${i}`).digest("hex")});
+  }
   bulkCheckpoint=bulkTotal;
   return res.json({status:"COMPLETED",resumed:remaining,checkpoint:bulkCheckpoint});
 });

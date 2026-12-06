@@ -43,14 +43,17 @@ Implemented and locally verified:
 - Capacity-aware deterministic allocation and allocation lookup.
 - Event envelope schema and unique event IDs.
 - Candidate React portal shell and role navigation.
+- Five mandatory HTTP scenarios are asserted in `test/mandatory-scenarios.test.cjs`.
 
 Implemented but not tested end-to-end under infrastructure:
 - Prisma schemas and migration ownership.
-- RabbitMQ and outbox wiring described in the architecture.
+- Prisma schema validation, because PostgreSQL and Docker are unavailable in this environment.
+- Objection, result, notification and department service HTTP behavior.
 
 Partially implemented:
 - Payment and application state currently use process-local storage; PostgreSQL persistence must be activated before a production deployment.
-- Admit cards, scanning, scoring, objections, results and department services.
+- RabbitMQ, Redis and MinIO are present in Compose configuration but are not wired as live service dependencies.
+- Admit cards, scanning, scoring, objections, results and department services are process-local prototypes.
 
 Not implemented:
 - Full PDF/QR admit cards.

@@ -9,6 +9,7 @@ const payments = new Map<string, {
   id: string; applicationId: string; amount: number; status: "INITIATED" | "COMPLETED" | "FAILED";
   callbackIds: Set<string>; waived: boolean;
 }>();
+const idempotencyKeys = new Map<string, string>();
 
 app.get("/health", (_req, res) => res.json({ status: "ok", service: "payment" }));
 
@@ -19,6 +20,18 @@ app.post("/payments", (req, res) => {
     waiveFee: z.boolean().optional()
   }).safeParse(req.body);
   if (!input.success) return res.status(400).json({ error: "INVALID_INPUT", details: input.error.flatten() });
+
+  const existingIdByKey = idempotencyKeys.get(input.data.idempotencyKey);
+  if (existingIdByKey) {
+    const existing = payments.get(existingIdByKey);
+    if (existing) {
+      if (existing.applicationId !== input.data.applicationId) {
+        return res.status(409).json({ error: "IDEMPOTENCY_KEY_CONFLICT" });
+      }
+      return res.status(200).json({ id: existing.id, status: existing.status, amount: existing.waived ? 0 : 500,
+        duplicate: true });
+    }
+  }
 
   for (const payment of payments.values()) {
     if (payment.applicationId === input.data.applicationId) {
@@ -31,6 +44,7 @@ app.post("/payments", (req, res) => {
     id, applicationId: input.data.applicationId, amount: input.data.waiveFee ? 0 : 500,
     status: "INITIATED", callbackIds: new Set(), waived: Boolean(input.data.waiveFee)
   });
+  idempotencyKeys.set(input.data.idempotencyKey, id);
   return res.status(201).json({ id, status: "INITIATED", amount: input.data.waiveFee ? 0 : 500 });
 });
 

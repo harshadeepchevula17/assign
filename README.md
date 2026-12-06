@@ -26,6 +26,7 @@ Demo administrator/evaluator/department accounts require seed configuration and 
 npm run build
 npm test
 npm run test:scenarios
+npm run test:mandatory
 ```
 
 The scenario runner requires the core services and gateway to be running.
@@ -38,3 +39,5 @@ The scenario runner requires the core services and gateway to be running.
 | 7 Resumable duplicate scan upload | Implemented and exercised locally |
 | 10 Versioned key re-scoring/drop | Implemented and exercised locally |
 | 3, 5, 9, 11-18 | Not implemented or partial |
+
+See `docs/assessment-audit.md` for exact test implementation, actual output, infrastructure verification and remaining blockers.
