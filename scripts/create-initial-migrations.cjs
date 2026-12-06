@@ -34,7 +34,8 @@ ALTER TABLE "ExaminationShift"
   ADD CONSTRAINT "ExaminationShift_ground_floor_capacity_check"
   CHECK ("groundFloorUsed" >= 0 AND "groundFloorUsed" <= "groundFloorCapacity");
 ` : "";
-  fs.writeFileSync(path.join(migrationDir, "migration.sql"), result.stdout + capacityConstraints);
+  const migration = `${result.stdout.trimEnd()}${capacityConstraints}`.trimEnd() + "\n";
+  fs.writeFileSync(path.join(migrationDir, "migration.sql"), migration);
   fs.writeFileSync(path.join(serviceRoot, "prisma", "migrations", "migration_lock.toml"), 'provider = "postgresql"\n');
   console.log(`Created initial ${service} migration`);
 }

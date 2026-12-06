@@ -121,4 +121,10 @@ ALTER TABLE "ExaminationShift" ADD CONSTRAINT "ExaminationShift_centreId_fkey" F
 
 -- AddForeignKey
 ALTER TABLE "SeatAllocation" ADD CONSTRAINT "SeatAllocation_shiftId_fkey" FOREIGN KEY ("shiftId") REFERENCES "ExaminationShift"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-
+-- Enforce seat counters at the database boundary as well as in allocation transactions.
+ALTER TABLE "ExaminationShift"
+  ADD CONSTRAINT "ExaminationShift_capacity_check"
+  CHECK ("used" >= 0 AND "used" <= "capacity");
+ALTER TABLE "ExaminationShift"
+  ADD CONSTRAINT "ExaminationShift_ground_floor_capacity_check"
+  CHECK ("groundFloorUsed" >= 0 AND "groundFloorUsed" <= "groundFloorCapacity");

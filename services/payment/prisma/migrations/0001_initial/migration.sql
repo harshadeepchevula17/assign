@@ -94,4 +94,3 @@ ALTER TABLE "OutboxEvent" ADD CONSTRAINT "OutboxEvent_paymentId_fkey" FOREIGN KE
 
 -- AddForeignKey
 ALTER TABLE "OutboxEvent" ADD CONSTRAINT "OutboxEvent_refundId_fkey" FOREIGN KEY ("refundId") REFERENCES "Refund"("id") ON DELETE SET NULL ON UPDATE CASCADE;
-
