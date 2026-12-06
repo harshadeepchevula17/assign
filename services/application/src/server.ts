@@ -23,6 +23,26 @@ app.use((req, _res, next) => {
   next();
 });
 
+function requireCandidate(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const authorization = req.headers.authorization;
+  if (!authorization?.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "UNAUTHENTICATED" });
+  }
+  try {
+    const payload = jwt.verify(
+      authorization.slice("Bearer ".length),
+      process.env.JWT_SECRET || "development-secret"
+    );
+    if (typeof payload === "string" || payload.role !== "candidate" || typeof payload.sub !== "string") {
+      return res.status(403).json({ error: "FORBIDDEN" });
+    }
+    (req as express.Request & { candidateId: string }).candidateId = payload.sub;
+    return next();
+  } catch {
+    return res.status(401).json({ error: "INVALID_TOKEN" });
+  }
+}
+
 const registerSchema = z.object({
   email: z.string().email().transform(value => value.toLowerCase()),
   password: z.string().min(8),
@@ -54,7 +74,9 @@ app.post("/register", async (req, res, next) => {
       await tx.candidate.create({ data: { id, email: input.data.email, passwordHash, name: input.data.name } });
       await saveOutbox(tx, event);
     });
-    return res.status(201).json({ id, email: input.data.email, name: input.data.name });
+    const secret = process.env.JWT_SECRET || "development-secret";
+    const token = jwt.sign({ sub: id, role: "candidate" }, secret, { expiresIn: "8h" });
+    return res.status(201).json({ id, email: input.data.email, name: input.data.name, token });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       return res.status(409).json({ error: "CANDIDATE_EXISTS" });
@@ -84,10 +106,13 @@ app.get("/health", async (_req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.get("/candidates/:id", async (req, res, next) => {
+app.get("/candidates/:id", requireCandidate, async (req, res, next) => {
+  const candidateId = (req as express.Request & { candidateId: string }).candidateId;
+  const requestedId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (candidateId !== requestedId) return res.status(403).json({ error: "FORBIDDEN" });
   try {
     const candidate = await prisma.candidate.findUnique({
-      where: { id: req.params.id },
+      where: { id: requestedId },
       include: { preferences: { orderBy: { rank: "asc" } }, accessibility: true }
     });
     if (!candidate) return res.status(404).json({ error: "NOT_FOUND" });
@@ -101,7 +126,10 @@ app.get("/candidates/:id", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.put("/candidates/:id/profile", async (req, res, next) => {
+app.put("/candidates/:id/profile", requireCandidate, async (req, res, next) => {
+  const candidateId = (req as express.Request & { candidateId: string }).candidateId;
+  const requestedId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  if (candidateId !== requestedId) return res.status(403).json({ error: "FORBIDDEN" });
   const input = z.object({
     name: z.string().min(2).optional(),
     preferences: z.array(z.string().min(1)).length(3)
@@ -111,7 +139,7 @@ app.put("/candidates/:id/profile", async (req, res, next) => {
   if (!input.success) return res.status(400).json({ error: "INVALID_INPUT", details: input.error.flatten() });
   try {
     const candidate = await prisma.$transaction(async tx => {
-      const current = await tx.candidate.findUnique({ where: { id: req.params.id } });
+      const current = await tx.candidate.findUnique({ where: { id: requestedId } });
       if (!current) return null;
       await tx.candidate.update({ where: { id: current.id }, data: { name: input.data.name } });
       if (input.data.preferences) {
@@ -143,7 +171,8 @@ app.put("/candidates/:id/profile", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.post("/applications", async (req, res, next) => {
+app.post("/applications", requireCandidate, async (req, res, next) => {
+  const candidateId = (req as express.Request & { candidateId: string }).candidateId;
   const input = z.object({
     candidateId: z.string().uuid(),
     preferences: z.array(z.string().min(1)).length(3)
@@ -151,6 +180,7 @@ app.post("/applications", async (req, res, next) => {
     accessibility: z.object({ groundFloor: z.boolean(), scribe: z.boolean() }).optional()
   }).safeParse(req.body);
   if (!input.success) return res.status(400).json({ error: "INVALID_INPUT", details: input.error.flatten() });
+  if (candidateId !== input.data.candidateId) return res.status(403).json({ error: "FORBIDDEN" });
   try {
     const id = crypto.randomUUID();
     const accessibility = input.data.accessibility || { groundFloor: false, scribe: false };
@@ -180,10 +210,13 @@ app.post("/applications", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.get("/applications/:id", async (req, res, next) => {
+app.get("/applications/:id", requireCandidate, async (req, res, next) => {
+  const candidateId = (req as express.Request & { candidateId: string }).candidateId;
+  const requestedId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   try {
-    const application = await prisma.application.findUnique({ where: { id: req.params.id } });
+    const application = await prisma.application.findUnique({ where: { id: requestedId } });
     if (!application) return res.status(404).json({ error: "NOT_FOUND" });
+    if (candidateId !== application.candidateId) return res.status(403).json({ error: "FORBIDDEN" });
     return res.json({
       id: application.id, candidateId: application.candidateId, status: application.status,
       preferences: application.preferences,

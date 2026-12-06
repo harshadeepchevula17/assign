@@ -3,11 +3,15 @@ const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
 
 const gateway = process.env.PARIKSHAHUB_GATEWAY_URL || "http://localhost:4000";
+let authToken;
 
 async function request(path, method = "GET", body) {
   const response = await fetch(`${gateway}${path}`, {
     method,
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      ...(authToken ? { authorization: `Bearer ${authToken}` } : {})
+    },
     body: body ? JSON.stringify(body) : undefined
   });
   const text = await response.text();
@@ -23,6 +27,7 @@ test("Scenario 1: payment retry, failure recovery and duplicate callbacks", asyn
     name: "Payment Candidate"
   });
   assert.equal(candidate.status, 201);
+  authToken = candidate.data.token;
   const application = await request("/api/application/applications", "POST", {
     candidateId: candidate.data.id,
     preferences: ["North", "South", "Central"],
