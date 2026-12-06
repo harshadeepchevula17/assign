@@ -50,6 +50,8 @@ Statuses describe both implementation and available evidence. Paths are reposito
 | Scenario runner | Partially implemented | `scripts/scenario-runner.cjs` exercises a cross-service happy path; `test/mandatory-scenarios.test.cjs` contains five focused HTTP cases. Current mandatory run cannot reach the gateway. |
 | Docker Compose | Implemented but not tested | `docker-compose.yml`, `docker/service.Dockerfile`, and `scripts/container-start.cjs` describe the multi-service environment. YAML parsing passed, but Docker/Compose configuration and startup were not run. |
 | Assessment documentation | Implemented but not tested | `README.md`, `docs/architecture.md`, `docs/database.md`, `docs/events.md`, `docs/operations.md`, and `docs/openapi.yaml`. Documentation has not been independently reviewed against every PDF requirement. |
+| Timed payment-provider timeout simulation | Not implemented | `services/payment/src/server.ts` accepts provider callbacks but has no timer/timeout worker. Scenario 1 tests FAILED-to-COMPLETED callback recovery, not an actual timeout. |
+| Production deployment, staff demo accounts, and load evidence | Not implemented | No deployed environment, seeded staff accounts, or representative load-test results are available. |
 
 ## Infrastructure and build evidence
 
